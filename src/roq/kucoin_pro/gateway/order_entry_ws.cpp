@@ -163,7 +163,7 @@ void OrderEntryWS::operator()(Trace<server::oms::Batch> const &) {
 }
 
 void OrderEntryWS::operator()(
-    Trace<CreateOrder> const &event, server::oms::Order const &order, server::oms::RefData const &ref_data, std::string_view const &request_id) {
+    Trace<server::oms::Create> const &event, server::oms::Order const &order, server::oms::RefData const &ref_data, std::string_view const &request_id) {
   auto &[trace_info, create_order] = event;
   auto message = protocol::json::Encoder::ws_add_order(encode_buffer_, create_order, order, ref_data, request_id);
   log::warn(R"(DEBUG message="{}")"sv, message);
@@ -171,7 +171,7 @@ void OrderEntryWS::operator()(
 }
 
 void OrderEntryWS::operator()(
-    Trace<ModifyOrder> const &,
+    Trace<server::oms::Modify> const &,
     server::oms::Order const &,
     server::oms::RefData const &,
     [[maybe_unused]] std::string_view const &request_id,
@@ -180,7 +180,7 @@ void OrderEntryWS::operator()(
 }
 
 void OrderEntryWS::operator()(
-    Trace<CancelOrder> const &event,
+    Trace<server::oms::Cancel> const &event,
     server::oms::Order const &order,
     server::oms::RefData const &ref_data,
     std::string_view const &request_id,
