@@ -192,31 +192,20 @@ void OrderEntryREST::operator()(Trace<server::oms::Batch> const &) {
   throw server::oms::NotSupported{"not supported"sv};
 }
 
-void OrderEntryREST::operator()(
-    Trace<server::oms::Create> const &event, server::oms::Order const &order, server::oms::RefData const &ref_data, std::string_view const &request_id) {
-  create_order(event, order, ref_data, request_id);
+void OrderEntryREST::operator()(Trace<server::oms::Create> const &event) {
+  create_order(event);
 }
 
-void OrderEntryREST::operator()(
-    Trace<server::oms::Modify> const &,
-    server::oms::Order const &,
-    server::oms::RefData const &,
-    [[maybe_unused]] std::string_view const &request_id,
-    [[maybe_unused]] std::string_view const &previous_request_id) {
+void OrderEntryREST::operator()(Trace<server::oms::Modify> const &) {
   throw server::oms::NotSupported{"not supported"sv};
 }
 
-void OrderEntryREST::operator()(
-    Trace<server::oms::Cancel> const &event,
-    server::oms::Order const &order,
-    server::oms::RefData const &ref_data,
-    std::string_view const &request_id,
-    std::string_view const &previous_request_id) {
-  cancel_order(event, order, ref_data, request_id, previous_request_id);
+void OrderEntryREST::operator()(Trace<server::oms::Cancel> const &event) {
+  cancel_order(event);
 }
 
-void OrderEntryREST::operator()(Trace<CancelAllOrders> const &event, std::string_view const &request_id) {
-  cancel_all_orders(event, request_id);
+void OrderEntryREST::operator()(Trace<server::oms::CancelAll> const &event) {
+  cancel_all_orders(event);
 }
 
 // web::rest::Client::Handler
@@ -737,13 +726,13 @@ void OrderEntryREST::operator()(Trace<protocol::json::ExecutionAck> const &event
 
 // create-order
 
-void OrderEntryREST::create_order(
-    Trace<server::oms::Create> const &event, server::oms::Order const &order, server::oms::RefData const &ref_data, std::string_view const &request_id) {
+void OrderEntryREST::create_order(Trace<server::oms::Create> const &event) {
   profile_.create_order([&]() {
     if (!ready()) {
       throw server::oms::NotReady{"not ready"sv};
     }
-    auto &[trace_info, create_order] = event;
+    auto &[trace_info, create] = event;
+    auto &[order, ref_data, create_order, request_id] = create;
     auto method = web::http::Method::POST;
     auto path = shared_.api.rest_private.order_place;
     auto body = protocol::json::Encoder::add_order(encode_buffer_, create_order, order, ref_data, request_id);
@@ -811,17 +800,13 @@ void OrderEntryREST::operator()(
 
 // cancel_order
 
-void OrderEntryREST::cancel_order(
-    Trace<server::oms::Cancel> const &event,
-    server::oms::Order const &order,
-    server::oms::RefData const &ref_data,
-    std::string_view const &request_id,
-    [[maybe_unused]] std::string_view const &previous_request_id) {
+void OrderEntryREST::cancel_order(Trace<server::oms::Cancel> const &event) {
   profile_.cancel_order([&]() {
     if (!ready()) {
       throw server::oms::NotReady{"not ready"sv};
     }
-    auto &[trace_info, cancel_order] = event;
+    auto &[trace_info, cancel] = event;
+    auto &[order, ref_data, cancel_order, request_id, previous_request_id] = cancel;
     auto method = web::http::Method::POST;
     auto path = shared_.api.rest_private.order_cancel;
     // auto query = "?tradeType=FUTURES"sv;
@@ -898,12 +883,13 @@ void OrderEntryREST::operator()(
 
 // cancel_all_orders
 
-void OrderEntryREST::cancel_all_orders(Trace<CancelAllOrders> const &event, std::string_view const &request_id) {
+void OrderEntryREST::cancel_all_orders(Trace<server::oms::CancelAll> const &event) {
   profile_.cancel_all_orders([&]() {
     if (!ready()) [[unlikely]] {
       throw server::oms::NotReady{"not ready"sv};
     }
-    auto &[trace_info, cancel_all_orders] = event;
+    auto &[trace_info, cancel_all] = event;
+    auto &[cancel_all_orders, request_id] = cancel_all;
     auto send_ack = [&](auto &symbol) {
       auto cancel_all_orders_ack = CancelAllOrdersAck{
           .stream_id = stream_id,
@@ -931,7 +917,7 @@ void OrderEntryREST::cancel_all_orders(Trace<CancelAllOrders> const &event, std:
       }
       auto method = web::http::Method::POST;
       auto path = shared_.api.rest_private.order_cancel_all;
-      auto body = protocol::json::Encoder::cancel_all_orders(encode_buffer_, event, request_id, symbol);
+      auto body = protocol::json::Encoder::cancel_all_orders(encode_buffer_, event, symbol);
       auto headers = account_.create_headers(trace_info, method, path, {}, body);
       auto request = web::rest::Request{
           .method = method,
